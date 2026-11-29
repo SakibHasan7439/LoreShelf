@@ -73,6 +73,7 @@ export async function createLibraryEntry(input: NewBookInput): Promise<CreateLib
   });
 
   const enrichment: UpdateLibraryEntryRequest = {};
+  if (input.customCoverUri) enrichment.customCoverUri = input.customCoverUri;
   if (input.notes !== undefined) enrichment.personalNote = input.notes.trim() || null;
   if (input.discoverySource) enrichment.discoverySource = input.discoverySource.toUpperCase() as NonNullable<UpdateLibraryEntryRequest['discoverySource']>;
   if (input.priority) enrichment.priority = input.priority.toUpperCase() as NonNullable<UpdateLibraryEntryRequest['priority']>;

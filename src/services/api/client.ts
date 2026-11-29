@@ -66,17 +66,20 @@ function toApiError(response: Response, payload: unknown): ApiError {
 }
 
 async function fetchJsonResponse(path: string, options: ApiRequestOptions, accessToken?: string): Promise<Response> {
+  
   const { authenticated: _authenticated, body, headers, ...init } = options;
+  const url = requestUrl(path);
   const requestHeaders = new Headers(headers);
   if (body !== undefined && !requestHeaders.has('content-type')) {
     requestHeaders.set('content-type', 'application/json');
   }
   requestHeaders.set('accept', 'application/json');
   if (accessToken) requestHeaders.set('authorization', `Bearer ${accessToken}`);
+  console.log('REQ', path, 'has auth header:', requestHeaders.has('authorization'));
 
   let response: Response;
   try {
-    response = await fetch(requestUrl(path), {
+    response = await fetch(url, {
       ...init,
       headers: requestHeaders,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

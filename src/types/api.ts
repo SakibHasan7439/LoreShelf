@@ -39,7 +39,7 @@ export interface AuthTokenPair {
 export interface RegisterRequest {
   name: string;
   email: string;
-  /** Backend requires 12–128 characters. */
+  /** Backend requires at least 12 characters. */
   password: string;
 }
 

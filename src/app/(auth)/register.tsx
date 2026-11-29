@@ -28,7 +28,7 @@ export default function RegisterScreen() {
     const nextErrors: typeof fieldErrors = {};
     if (!nameValue || nameValue.length > 120) nextErrors.name = 'Enter a name up to 120 characters.';
     if (!/^\S+@\S+\.\S+$/u.test(emailValue) || emailValue.length > 320) nextErrors.email = 'Enter a valid email address.';
-    if (password.length < 12 || password.length > 128) nextErrors.password = 'Use a password between 12 and 128 characters.';
+    if (password.length !== 8) nextErrors.password = 'Use exactly 8 characters.';
     if (confirmPassword !== password) nextErrors.confirmPassword = 'The passwords do not match.';
     setFieldErrors(nextErrors);
     setError(null);
@@ -85,7 +85,8 @@ export default function RegisterScreen() {
         label="Password"
         value={password}
         onChangeText={setPassword}
-        placeholder="At least 12 characters"
+        placeholder="Exactly 8 characters"
+        maxLength={8}
         secureTextEntry
         autoCapitalize="none"
         autoComplete="new-password"
@@ -97,7 +98,8 @@ export default function RegisterScreen() {
         label="Confirm password"
         value={confirmPassword}
         onChangeText={setConfirmPassword}
-        placeholder="Enter your password again"
+        placeholder="Enter the same password again"
+        maxLength={128}
         secureTextEntry
         autoCapitalize="none"
         autoComplete="new-password"

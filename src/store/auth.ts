@@ -24,7 +24,7 @@ function isRecoverableRestoreError(error: unknown): boolean {
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError && error.code === 'NETWORK_ERROR') {
-    return 'Could not reach LoreShelf. Check your connection and API address, then try again.';
+    return 'Could not reach LoreShelf. Check that the API is running and its address is reachable from this device.';
   }
   return error instanceof Error ? error.message : 'Unable to restore your session.';
 }

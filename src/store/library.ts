@@ -58,7 +58,16 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         } else {
           const updated = mapLibraryEntry(result);
           set((state) => ({
-            books: state.books.map((book) => userBookId(book) === id ? updated : book),
+            books: state.books.map((book) => {
+              if (userBookId(book) !== id) return book;
+              const customCoverUri = updated.customCoverUri ?? book.customCoverUri;
+              return {
+                ...updated,
+                coverUrl: customCoverUri ?? updated.coverUrl ?? book.coverUrl,
+                customCoverUri,
+                coverSource: customCoverUri ? 'custom' : updated.coverSource ?? book.coverSource,
+              };
+            }),
             error: null,
           }));
         }

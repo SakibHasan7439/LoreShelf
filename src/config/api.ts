@@ -1,3 +1,4 @@
+console.log('API URL IN BUNDLE:', process.env.EXPO_PUBLIC_API_URL);
 const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 
 /** Backend API root, including the backend's `/api` prefix. */
