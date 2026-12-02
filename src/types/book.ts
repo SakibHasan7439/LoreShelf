@@ -23,11 +23,13 @@ export interface Book {
   userBookId?: string;
   title: string;
   author: string;
+  /** Catalog authors in their persisted display order. */
+  authors?: string[];
   description?: string;
   /** Search provider that supplied this edition, or manual for user-created entries. */
   source?: BookSource;
   coverUrl?: string;
-  /** Local user-selected cover. Kept separately from provider artwork. */
+  /** Persisted user-selected cover URL, separate from provider artwork. */
   customCoverUri?: string;
   isCustom?: boolean;
   coverSource?: BookCoverSource;
@@ -35,6 +37,8 @@ export interface Book {
   publisher?: string;
   genre?: string;
   isbn?: string;
+  isbn10?: string;
+  isbn13?: string;
   publicationDate?: string;
   externalId?: string;
   providerSource?: 'google-books' | 'open-library';
@@ -69,6 +73,7 @@ export interface NewBookInput {
   description?: string;
   source?: BookSource;
   coverUrl?: string;
+  /** HTTPS URL for a previously uploaded user-selected cover. */
   customCoverUri?: string;
   isCustom?: boolean;
   coverSource?: BookCoverSource;

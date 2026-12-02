@@ -31,6 +31,7 @@ import { colors, fonts, radius, spacing } from '@/theme';
 import type { Book } from '@/types/book';
 import { getCoverTheme } from '@/utils/cover';
 import { searchBooks, type BookSearchResult } from '@/services/books/bookSearch';
+import { CoverUploadError, uploadBookCover } from '@/services/uploads/coverUpload';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -51,7 +52,8 @@ export default function AddBookScreen() {
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
   const [notes, setNotes] = useState('');
-  const [coverUri, setCoverUri] = useState<string | null>(null);
+  const [coverAsset, setCoverAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const coverUri = coverAsset?.uri ?? null;
   const [errors, setErrors] = useState<FieldError>({});
   const [step, setStep] = useState<'form' | 'results' | 'preview'>('form');
   const [candidates, setCandidates] = useState<BookSearchResult[]>([]);
@@ -60,6 +62,7 @@ export default function AddBookScreen() {
   const [searchFailed, setSearchFailed] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
+  const [saveDiagnostic, setSaveDiagnostic] = useState<string | null>(null);
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [savedBook, setSavedBook] = useState<Book | null>(null);
   const saveProgress = useSharedValue(0);
@@ -145,11 +148,11 @@ export default function AddBookScreen() {
     });
 
     if (!result.canceled && result.assets.length > 0) {
-      setCoverUri(result.assets[0].uri);
+      setCoverAsset(result.assets[0]);
     }
   }, []);
 
-  const handleRemoveCover = useCallback(() => setCoverUri(null), []);
+  const handleRemoveCover = useCallback(() => setCoverAsset(null), []);
 
   // ---------------------------------------------------------------------------
   // Submit
@@ -199,9 +202,23 @@ export default function AddBookScreen() {
     if (saveInProgress.current) return;
     saveInProgress.current = true;
     setSaveError('');
+    setSaveDiagnostic(null);
     setSaveWarning(null);
     setSaveState('saving');
     const candidate = selectedCandidate;
+    let customCoverUri: string | undefined;
+    if (coverAsset) {
+      try {
+        customCoverUri = await uploadBookCover(coverAsset);
+      } catch (error) {
+        saveInProgress.current = false;
+        setSaveDiagnostic(error instanceof CoverUploadError ? error.diagnosticDetails : null);
+        setSaveError(error instanceof Error ? error.message : 'The cover could not be uploaded. Please try again.');
+        setSaveState('error');
+        return;
+      }
+    }
+
     const saved = await addBook({
       title: candidate?.title ?? title.trim(),
       author: candidate?.authors.join(', ') || author.trim(),
@@ -209,7 +226,7 @@ export default function AddBookScreen() {
       notes: notes.trim() || undefined,
       ownership: 'wishlist',
       coverUrl: candidate?.cover,
-      customCoverUri: coverUri ?? undefined,
+      customCoverUri,
       isCustom: !candidate,
       source: candidate?.source ?? 'manual',
       coverSource: candidate?.source,
@@ -228,7 +245,12 @@ export default function AddBookScreen() {
     }
 
     setSavedBook(saved);
-    setSaveWarning(useLibraryStore.getState().error);
+    const libraryError = useLibraryStore.getState().error;
+    setSaveWarning(
+      libraryError && customCoverUri
+        ? `The book was added, but its cover could not be saved: ${libraryError}`
+        : libraryError,
+    );
     if (reduceMotion) {
       // Reanimated shared values are intentionally mutated by the animation API.
       // eslint-disable-next-line react-hooks/immutability
@@ -244,7 +266,7 @@ export default function AddBookScreen() {
         },
       );
     }
-  }, [selectedCandidate, title, author, publisher, notes, coverUri, addBook, reduceMotion, saveProgress, finishSave]);
+  }, [selectedCandidate, title, author, publisher, notes, coverAsset, addBook, reduceMotion, saveProgress, finishSave]);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -263,11 +285,13 @@ export default function AddBookScreen() {
               phase={saveState}
               book={savedBook ?? previewBook}
               error={saveError}
+              diagnostic={saveDiagnostic}
               warning={saveWarning}
               progress={saveProgress}
               onRetry={() => {
                 setSaveState('idle');
                 setSaveError('');
+                setSaveDiagnostic(null);
                 setSaveWarning(null);
                 // eslint-disable-next-line react-hooks/immutability
                 saveProgress.value = 0;
@@ -490,6 +514,7 @@ function SaveExperience({
   phase,
   book,
   error,
+  diagnostic,
   warning,
   progress,
   onRetry,
@@ -498,6 +523,7 @@ function SaveExperience({
   phase: 'saving' | 'success' | 'error';
   book: Book;
   error: string;
+  diagnostic: string | null;
   warning: string | null;
   progress: SharedValue<number>;
   onRetry: () => void;
@@ -528,6 +554,14 @@ function SaveExperience({
         <View style={styles.saveErrorPanel} accessibilityRole="alert">
           <AppText variant="label">The story is still waiting.</AppText>
           <AppText variant="body" color="secondary" style={styles.saveErrorText}>{error}</AppText>
+          {diagnostic ? (
+            <View style={styles.saveDiagnosticPanel}>
+              <AppText variant="meta" color="muted">Technical details</AppText>
+              <AppText variant="caption" color="muted" selectable style={styles.saveDiagnosticText}>
+                {diagnostic}
+              </AppText>
+            </View>
+          ) : null}
           <PressableScale onPress={onRetry} style={styles.saveAction}>
             <View style={styles.submitInner}>
               <AppText variant="button" color="inverse">Try saving again</AppText>
@@ -932,5 +966,12 @@ const styles = StyleSheet.create({
   saveErrorText: {
     marginTop: spacing.sm,
     marginBottom: spacing.md,
+  },
+  saveDiagnosticPanel: {
+    marginTop: -spacing.sm,
+    marginBottom: spacing.md,
+  },
+  saveDiagnosticText: {
+    marginTop: spacing.xs,
   },
 });

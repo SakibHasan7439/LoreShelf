@@ -39,7 +39,7 @@ export interface AuthTokenPair {
 export interface RegisterRequest {
   name: string;
   email: string;
-  /** Backend requires at least 12 characters. */
+  /** Backend requires exactly 8 characters. */
   password: string;
 }
 
@@ -92,6 +92,18 @@ export interface CatalogBook {
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
   authors: BookAuthorRecord[];
+}
+
+export interface UpdateCatalogBookRequest {
+  title?: string;
+  authors?: string[];
+  publisher?: string | null;
+  isbn10?: string | null;
+  isbn13?: string | null;
+  publishedDate?: string | null;
+  publishedYear?: number | null;
+  pageCount?: number | null;
+  description?: string | null;
 }
 
 export interface BookSearchResult {

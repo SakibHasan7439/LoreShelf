@@ -1,12 +1,16 @@
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check } from 'lucide-react-native';
-import { useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, TextInput, View } from 'react-native';
 
+import { BookCover } from '@/components/BookCover';
 import { LibraryFeedback } from '@/components/library/LibraryFeedback';
 import { AppText } from '@/components/ui/AppText';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { buildCatalogBookUpdate, validateCatalogBookEdit } from '@/services/books/catalogBookEdit';
+import { CoverUploadError, uploadBookCover } from '@/services/uploads/coverUpload';
 import { useLibraryStore } from '@/store/library';
 import { colors, radius, spacing } from '@/theme';
 
@@ -19,12 +23,117 @@ export default function EditBookScreen() {
   const loadLibrary = useLibraryStore((state) => state.loadLibrary);
   const dismissLibraryError = useLibraryStore((state) => state.dismissError);
   const [title, setTitle] = useState(book?.title ?? '');
-  const [author, setAuthor] = useState(book?.author ?? '');
+  const [authors, setAuthors] = useState(book?.authors?.join('\n') ?? book?.author ?? '');
   const [publisher, setPublisher] = useState(book?.publisher ?? '');
   const [description, setDescription] = useState(book?.description ?? '');
-  const [isbn, setIsbn] = useState(book?.isbn ?? '');
+  const [isbn, setIsbn] = useState(book?.isbn13 ?? book?.isbn10 ?? book?.isbn ?? '');
   const [publicationDate, setPublicationDate] = useState(book?.publicationDate ?? (book?.publishedYear ? String(book.publishedYear) : ''));
   const [pageCount, setPageCount] = useState(book?.pageCount === undefined ? '' : String(book.pageCount));
+  const [coverAsset, setCoverAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [isSavingCover, setIsSavingCover] = useState(false);
+  const [isSavingCatalog, setIsSavingCatalog] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const initializedBookId = useRef<string | null>(null);
+  const updateCustomCover = useLibraryStore((state) => state.updateCustomCover);
+  const updateCatalogBook = useLibraryStore((state) => state.updateCatalogBook);
+
+  useEffect(() => {
+    if (!book || initializedBookId.current === book.id) return;
+    initializedBookId.current = book.id;
+    setTitle(book.title);
+    setAuthors(book.authors?.join('\n') ?? book.author);
+    setPublisher(book.publisher ?? '');
+    setDescription(book.description ?? '');
+    setIsbn(book.isbn13 ?? book.isbn10 ?? book.isbn ?? '');
+    setPublicationDate(book.publicationDate ?? (book.publishedYear ? String(book.publishedYear) : ''));
+    setPageCount(book.pageCount === undefined ? '' : String(book.pageCount));
+  }, [book]);
+
+  const handlePickCover = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [2, 3],
+        quality: 0.85,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        setCoverAsset(result.assets[0]);
+      }
+    } catch (error) {
+      Alert.alert(
+        'Could not open photos',
+        error instanceof Error ? error.message : 'Please try selecting an image again.',
+      );
+    }
+  };
+
+  const handleSaveCover = async () => {
+    const bookId = book?.id;
+    if (!bookId || !coverAsset || isSavingCover || isSavingCatalog) return;
+
+    setIsSavingCover(true);
+    try {
+      const coverUrl = await uploadBookCover(coverAsset);
+      const saved = await updateCustomCover(bookId, coverUrl);
+      if (!saved) {
+        Alert.alert(
+          'Cover not saved',
+          useLibraryStore.getState().error ?? 'Your cover could not be saved. Please try again.',
+        );
+        return;
+      }
+
+      setCoverAsset(null);
+      Alert.alert('Cover updated', 'Your personal cover image has been saved.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The cover could not be saved. Please try again.';
+      const diagnostic = error instanceof CoverUploadError ? `\n\n${error.diagnosticDetails}` : '';
+      Alert.alert('Cover not saved', `${message}${diagnostic}`);
+    } finally {
+      setIsSavingCover(false);
+    }
+  };
+
+  const handleSaveCatalog = async () => {
+    if (!book || isSavingCatalog || isSavingCover) return;
+    setCatalogError(null);
+    const draft = { title, authors, publisher, isbn, publicationDate, pageCount, description };
+    const validationError = validateCatalogBookEdit(draft);
+    if (validationError) {
+      setCatalogError(validationError);
+      return;
+    }
+
+    const updates = buildCatalogBookUpdate(book, draft);
+    if (Object.keys(updates).length === 0) {
+      Alert.alert('No changes to save', 'Update at least one catalog detail before saving.');
+      return;
+    }
+    if (!book.bookId) {
+      setCatalogError('This library entry is missing its catalog book ID and cannot be edited.');
+      return;
+    }
+
+    setIsSavingCatalog(true);
+    dismissLibraryError();
+    try {
+      const saved = await updateCatalogBook(book.bookId, updates);
+      if (!saved) {
+        const message = useLibraryStore.getState().error ?? 'The catalog book could not be updated. Please try again.';
+        setCatalogError(message);
+        dismissLibraryError();
+        return;
+      }
+
+      Alert.alert('Book updated', 'The shared catalog details have been saved.', [
+        { text: 'Back to book', onPress: () => router.back() },
+      ]);
+    } finally {
+      setIsSavingCatalog(false);
+    }
+  };
 
   if (!book) {
     return <Screen>
@@ -48,49 +157,100 @@ export default function EditBookScreen() {
 
   return <Screen>
     <PressableScale onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Cancel editing"><ArrowLeft size={17} color={colors.gold[300]} /><AppText variant="meta" color="gold">Back to book</AppText></PressableScale>
-    <AppText variant="label" color="gold" style={styles.eyebrow}>YOUR PERSONAL EDITION</AppText>
+    <AppText variant="label" color="gold" style={styles.eyebrow}>SHARED CATALOG EDITION</AppText>
     <AppText variant="screenTitle" style={styles.heading}>Edit book details</AppText>
-    <AppText variant="body" color="secondary" style={styles.subtitle}>Keep the details that matter to your library.</AppText>
-    <View style={styles.unsupportedNotice} accessibilityRole="alert">
+    <AppText variant="body" color="secondary" style={styles.subtitle}>Update shared details for this edition.</AppText>
+    <View style={styles.catalogNotice}>
       <AppText variant="caption" color="secondary">
-        Catalog details cannot be saved yet. Changes on this screen will not update your library.
+        Catalog changes are shared. Your notes, reading progress, and personal cover stay yours.
       </AppText>
     </View>
+    {catalogError ? (
+      <View style={styles.errorNotice} accessibilityRole="alert">
+        <AppText variant="caption" color="danger">{catalogError}</AppText>
+      </View>
+    ) : null}
 
-    <Field label="TITLE *" value={title} onChangeText={setTitle} placeholder="Book title" />
-    <Field label="AUTHOR *" value={author} onChangeText={setAuthor} placeholder="Author name" />
-    <Field label="PUBLISHER" value={publisher} onChangeText={setPublisher} placeholder="Publisher" />
-    <Field label="ISBN" value={isbn} onChangeText={setIsbn} placeholder="ISBN" />
-    <Field label="PUBLICATION DATE OR YEAR" value={publicationDate} onChangeText={setPublicationDate} placeholder="e.g. 2020" />
-    <Field label="PAGE COUNT" value={pageCount} onChangeText={setPageCount} placeholder="Leave blank if unknown" keyboardType="number-pad" />
-    <Field label="DESCRIPTION" value={description} onChangeText={setDescription} placeholder="A short description" multiline />
+    <View style={styles.coverSection}>
+      <AppText variant="label" color="gold">BOOK COVER</AppText>
+      <View style={styles.coverRow}>
+        <BookCover book={coverAsset ? { ...book, coverUrl: coverAsset.uri } : book} width={84} height={126} />
+        <View style={styles.coverActions}>
+          <AppText variant="caption" color="secondary">
+            Choose a personal cover image for this book.
+          </AppText>
+          <PressableScale
+            onPress={() => { void handlePickCover(); }}
+            disabled={isSavingCatalog}
+            style={styles.coverButton}
+            accessibilityRole="button"
+            accessibilityLabel="Choose a book cover image">
+            <AppText variant="meta" color="gold">{coverAsset ? 'Change image' : 'Choose image'}</AppText>
+          </PressableScale>
+          {coverAsset ? (
+            <>
+              <PressableScale
+                onPress={() => setCoverAsset(null)}
+                disabled={isSavingCover || isSavingCatalog}
+                style={styles.cancelCover}
+                accessibilityRole="button"
+                accessibilityLabel="Discard selected cover image">
+                <AppText variant="meta" color="secondary">Discard selection</AppText>
+              </PressableScale>
+              <PressableScale
+                onPress={() => { void handleSaveCover(); }}
+                disabled={isSavingCover || isSavingCatalog}
+                style={styles.saveCover}
+                accessibilityRole="button"
+                accessibilityLabel="Save book cover image">
+                {isSavingCover ? (
+                  <ActivityIndicator size="small" color={colors.text.inverse} />
+                ) : (
+                  <AppText variant="button" color="inverse">Save cover</AppText>
+                )}
+              </PressableScale>
+            </>
+          ) : null}
+        </View>
+      </View>
+    </View>
+
+    <Field label="TITLE *" value={title} onChangeText={(value) => { setTitle(value); setCatalogError(null); }} placeholder="Book title" editable={!isSavingCatalog} />
+    <Field label="AUTHORS * (one per line)" value={authors} onChangeText={(value) => { setAuthors(value); setCatalogError(null); }} placeholder="Add one author per line" multiline editable={!isSavingCatalog} />
+    <Field label="PUBLISHER" value={publisher} onChangeText={(value) => { setPublisher(value); setCatalogError(null); }} placeholder="Publisher" editable={!isSavingCatalog} />
+    <Field label="ISBN" value={isbn} onChangeText={(value) => { setIsbn(value); setCatalogError(null); }} placeholder="ISBN" editable={!isSavingCatalog} />
+    <Field label="PUBLICATION DATE OR YEAR" value={publicationDate} onChangeText={(value) => { setPublicationDate(value); setCatalogError(null); }} placeholder="YYYY-MM-DD or YYYY" editable={!isSavingCatalog} />
+    <Field label="PAGE COUNT" value={pageCount} onChangeText={(value) => { setPageCount(value); setCatalogError(null); }} placeholder="Leave blank if unknown" keyboardType="number-pad" editable={!isSavingCatalog} />
+    <Field label="DESCRIPTION" value={description} onChangeText={(value) => { setDescription(value); setCatalogError(null); }} placeholder="A short description" multiline editable={!isSavingCatalog} />
 
     <View style={styles.footer}>
-      <PressableScale onPress={() => router.back()} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Cancel book changes">,
+      <PressableScale onPress={() => router.back()} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Cancel book changes">
         <AppText variant="meta" color="secondary">
           Cancel
         </AppText>
       </PressableScale>
       <PressableScale
-        onPress={() => Alert.alert(
-          'Catalog editing is not available yet',
-          'The server does not currently support saving catalog book changes. Your edits have not been applied.',
-        )}
+        onPress={() => { void handleSaveCatalog(); }}
+        disabled={isSavingCatalog || isSavingCover}
         style={styles.save}
         accessibilityRole="button"
-        accessibilityLabel="Explain why book changes cannot be saved">
+        accessibilityLabel="Save catalog book changes"
+        accessibilityState={{ disabled: isSavingCatalog || isSavingCover, busy: isSavingCatalog || isSavingCover }}>
         <View style={styles.saveInner}>
-          <Check size={17} color={colors.text.inverse} style={{ marginLeft: 8 }}
-          />
-            <AppText variant="button" color="inverse">Save unavailable</AppText>
+          {isSavingCatalog ? (
+            <ActivityIndicator size="small" color={colors.text.inverse} />
+          ) : (
+            <Check size={17} color={colors.text.inverse} />
+          )}
+          <AppText variant="button" color="inverse">{isSavingCatalog ? 'Saving…' : 'Save changes'}</AppText>
         </View>
       </PressableScale>
     </View>
   </Screen>;
 }
 
-function Field({ label, value, onChangeText, placeholder, multiline = false, keyboardType }: { label: string; value: string; onChangeText: (value: string) => void; placeholder: string; multiline?: boolean; keyboardType?: 'default' | 'number-pad' }) {
-  return <View style={styles.field}><AppText variant="label" color="gold">{label}</AppText><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.text.muted} multiline={multiline} keyboardType={keyboardType} textAlignVertical={multiline ? 'top' : 'center'} style={[styles.input, multiline && styles.textarea]} accessibilityLabel={label} /></View>;
+function Field({ label, value, onChangeText, placeholder, multiline = false, keyboardType, editable = true }: { label: string; value: string; onChangeText: (value: string) => void; placeholder: string; multiline?: boolean; keyboardType?: 'default' | 'number-pad'; editable?: boolean }) {
+  return <View style={styles.field}><AppText variant="label" color="gold">{label}</AppText><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.text.muted} multiline={multiline} keyboardType={keyboardType} editable={editable} textAlignVertical={multiline ? 'top' : 'center'} style={[styles.input, multiline && styles.textarea]} accessibilityLabel={label} /></View>;
 }
 
 const styles = StyleSheet.create({
@@ -98,7 +258,14 @@ const styles = StyleSheet.create({
   eyebrow: { marginBottom: spacing.xs },
   heading: {},
   subtitle: { marginTop: spacing.xs, marginBottom: spacing.md },
-  unsupportedNotice: { padding: spacing.md, marginTop: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised },
+  catalogNotice: { padding: spacing.md, marginTop: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised },
+  errorNotice: { padding: spacing.md, marginTop: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.state.danger, backgroundColor: colors.background.raised },
+  coverSection: { gap: spacing.md, marginTop: spacing.lg },
+  coverRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  coverActions: { flex: 1, alignItems: 'flex-start', gap: spacing.sm, paddingTop: spacing.xs },
+  coverButton: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised },
+  cancelCover: { paddingVertical: spacing.xs },
+  saveCover: { minHeight: 44, minWidth: 132, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.gold[400] },
   field: { gap: spacing.xs, marginTop: spacing.md },
   input: { minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised, color: colors.text.primary, fontFamily: 'Inter-Regular', fontSize: 14 },
   textarea: { minHeight: 100, paddingTop: spacing.md },

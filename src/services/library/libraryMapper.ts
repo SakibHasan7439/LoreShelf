@@ -31,6 +31,9 @@ function dateOnly(value: string | null): string | undefined {
 
 export function mapLibraryEntry(entry: LibraryEntry): Book {
   const { book } = entry;
+  const authors = [...book.authors]
+    .sort((left, right) => left.position - right.position)
+    .map(({ author }) => author.name);
   const source = sourceFromApi[book.source];
   const providerSource = source === 'google-books' || source === 'open-library' ? source : undefined;
   const theme = entry.coverTheme ? themeFromApi[entry.coverTheme] : getCoverTheme(book.title);
@@ -41,7 +44,8 @@ export function mapLibraryEntry(entry: LibraryEntry): Book {
     userBookId: entry.id,
     bookId: entry.bookId,
     title: book.title,
-    author: book.authors.map(({ author }) => author.name).join(', ') || 'Unknown author',
+    author: authors.join(', ') || 'Unknown author',
+    authors,
     description: book.description ?? undefined,
     source,
     coverUrl: entry.customCoverUri ?? book.coverUrl ?? undefined,
@@ -52,6 +56,8 @@ export function mapLibraryEntry(entry: LibraryEntry): Book {
     publisher: book.publisher ?? undefined,
     genre: book.genre ?? undefined,
     isbn: book.isbn13 ?? book.isbn10 ?? undefined,
+    isbn10: book.isbn10 ?? undefined,
+    isbn13: book.isbn13 ?? undefined,
     publicationDate: book.publishedDate ?? undefined,
     publishedYear: book.publishedYear ?? undefined,
     pageCount: book.pageCount ?? undefined,

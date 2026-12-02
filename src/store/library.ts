@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 
 import { shelves as defaultShelves } from '@/data/shelves';
-import { apiRequest } from '@/services/api/client';
+import { apiRequest, ApiError } from '@/services/api/client';
+import { updateCatalogBook as patchCatalogBook } from '@/services/books/catalogBook';
 import { deleteLibraryEntry, createLibraryEntry, listPersonalLibrary, updateLibraryEntry } from '@/services/library/personalLibrary';
 import { mapLibraryEntry, toApiReadingStatus } from '@/services/library/libraryMapper';
 import type { Book, NewBookInput, ReadingStatus } from '@/types/book';
-import type { LibraryEntry, UpdateLibraryEntryRequest } from '@/types/api';
+import type { LibraryEntry, UpdateCatalogBookRequest, UpdateLibraryEntryRequest } from '@/types/api';
 import type { Shelf } from '@/types/shelf';
 import { todayIso } from '@/utils/date';
 
@@ -23,6 +24,8 @@ interface LibraryState {
   setReadingStatus: (bookId: string, status: ReadingStatus) => Promise<boolean>;
   setCurrentPage: (bookId: string, page: number) => Promise<boolean>;
   updateNotes: (bookId: string, notes: string) => Promise<boolean>;
+  updateCustomCover: (bookId: string, coverUri: string) => Promise<boolean>;
+  updateCatalogBook: (bookId: string, updates: UpdateCatalogBookRequest) => Promise<boolean>;
   removeBook: (bookId: string) => Promise<boolean>;
   moveToCollection: (bookId: string) => Promise<boolean>;
   toggleFavorite: (bookId: string) => Promise<boolean>;
@@ -42,6 +45,24 @@ function userBookId(book: Book): string {
 
 function requestError(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function catalogUpdateError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 400) {
+      return error.code === 'HTTP_ERROR' ? 'Some catalog details are invalid. Review them and try again.' : error.message;
+    }
+    if (error.status === 401) return 'Your session has expired. Please sign in again.';
+    if (error.status === 404) {
+      return error.code === 'HTTP_ERROR' ? 'This catalog book could not be found.' : error.message;
+    }
+    if (error.status === 409) {
+      return error.code === 'HTTP_ERROR'
+        ? 'This book conflicts with another ISBN entry or was changed elsewhere. Review the details and try again.'
+        : error.message;
+    }
+  }
+  return requestError(error, 'The catalog book could not be updated. Please try again.');
 }
 
 export const useLibraryStore = create<LibraryState>()((set, get) => {
@@ -134,10 +155,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     addBook: async (input) => {
       try {
         const result = await createLibraryEntry(input);
-        let book = mapLibraryEntry(result.entry);
-        if (input.customCoverUri) {
-          book = { ...book, coverUrl: input.customCoverUri, customCoverUri: input.customCoverUri, coverSource: 'custom' };
-        }
+        const book = mapLibraryEntry(result.entry);
         set((state) => ({ books: [book, ...state.books.filter((item) => userBookId(item) !== book.userBookId)] }));
         set({ error: result.enrichmentError ? requestError(result.enrichmentError, 'The book was added, but some personal details did not save.') : null });
         return book;
@@ -179,6 +197,42 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     updateNotes: async (bookId, notes) => {
       const book = get().books.find((item) => item.id === bookId);
       return patchEntry(book ? userBookId(book) : bookId, { personalNote: notes.trim() || null });
+    },
+
+    updateCustomCover: async (bookId, coverUri) => {
+      const book = get().books.find((item) => item.id === bookId);
+      return patchEntry(book ? userBookId(book) : bookId, { customCoverUri: coverUri });
+    },
+
+    updateCatalogBook: async (bookId, updates) => {
+      try {
+        const updated = await patchCatalogBook(bookId, updates);
+        const authors = [...updated.authors]
+          .sort((left, right) => left.position - right.position)
+          .map(({ author }) => author.name);
+        set((state) => ({
+          books: state.books.map((book) => book.bookId === updated.id ? {
+            ...book,
+            title: updated.title,
+            author: authors.join(', ') || 'Unknown author',
+            authors,
+            description: updated.description ?? undefined,
+            publisher: updated.publisher ?? undefined,
+            isbn: updated.isbn13 ?? updated.isbn10 ?? undefined,
+            isbn10: updated.isbn10 ?? undefined,
+            isbn13: updated.isbn13 ?? undefined,
+            publicationDate: updated.publishedDate?.slice(0, 10) || undefined,
+            publishedYear: updated.publishedYear ?? undefined,
+            pageCount: updated.pageCount ?? undefined,
+            coverUrl: book.customCoverUri ?? updated.coverUrl ?? undefined,
+          } : book),
+          error: null,
+        }));
+        return true;
+      } catch (error) {
+        set({ error: catalogUpdateError(error) });
+        return false;
+      }
     },
 
     removeBook: async (bookId) => {
