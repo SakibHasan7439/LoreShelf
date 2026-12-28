@@ -1,7 +1,17 @@
 import type { Shelf } from '@/types/shelf';
 
 /** Built-in shelves that are filled automatically from a book's genre. */
-export const genreShelfIds = ['fantasy', 'fiction', 'history', 'philosophy', 'science'] as const;
+export const genreShelfIds = [
+  'fantasy',
+  'fiction',
+  'history',
+  'philosophy',
+  'science',
+  'horror',
+  'science-fiction',
+  'mystery',
+  'crime',
+] as const;
 
 export type GenreShelfId = (typeof genreShelfIds)[number];
 
@@ -47,6 +57,34 @@ export const shelves: readonly Shelf[] = [
     tint: ['#202A31', '#10161A'],
   },
   {
+    id: 'horror',
+    name: 'Horror',
+    tagline: 'Darkness awakens',
+    glyph: 'ghost',
+    tint: ['#2D2024', '#171013'],
+  },
+  {
+    id: 'science-fiction',
+    name: 'Science-Fiction',
+    tagline: 'Tomorrow imagined',
+    glyph: 'rocket',
+    tint: ['#202538', '#10121D'],
+  },
+  {
+    id: 'mystery',
+    name: 'Mystery',
+    tagline: 'Secrets untold',
+    glyph: 'key',
+    tint: ['#2B2920', '#161510'],
+  },
+  {
+    id: 'crime',
+    name: 'Crime',
+    tagline: 'Clues and consequences',
+    glyph: 'shield',
+    tint: ['#302A24', '#17130F'],
+  },
+  {
     id: 'favorites',
     name: 'Favorites',
     tagline: 'Shelf of honour',
@@ -55,12 +93,12 @@ export const shelves: readonly Shelf[] = [
   },
 ];
 
-/** The five selectable genre categories, in display order. */
+/** The selectable genre categories, in display order. */
 export const genreShelves: readonly (Shelf & { id: GenreShelfId })[] = shelves.filter(
   (shelf): shelf is Shelf & { id: GenreShelfId } => isGenreShelfId(shelf.id),
 );
 
-export function findGenreShelf(value: string | null | undefined): Shelf | undefined {
+export function findGenreShelf(value: string | null | undefined): (Shelf & { id: GenreShelfId }) | undefined {
   const key = value?.trim().toLocaleLowerCase();
   if (!key) return undefined;
   return genreShelves.find((shelf) => shelf.id === key || shelf.name.toLocaleLowerCase() === key);

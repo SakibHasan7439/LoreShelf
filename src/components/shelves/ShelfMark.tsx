@@ -1,10 +1,21 @@
-import { Castle, Feather, FlaskConical, Landmark, Scroll, Star } from 'lucide-react-native';
+import { Castle, Feather, FlaskConical, Ghost, KeyRound, Landmark, Rocket, Scroll, Shield, Star } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { colors, radius } from '@/theme';
 import type { Shelf } from '@/types/shelf';
 
-const glyphs = { castle: Castle, feather: Feather, landmark: Landmark, scroll: Scroll, flask: FlaskConical, star: Star };
+const glyphs = {
+  castle: Castle,
+  feather: Feather,
+  landmark: Landmark,
+  scroll: Scroll,
+  flask: FlaskConical,
+  star: Star,
+  ghost: Ghost,
+  rocket: Rocket,
+  key: KeyRound,
+  shield: Shield,
+};
 
 export function ShelfMark({ shelf, size = 18 }: { shelf: Shelf; size?: number }) {
   const Icon = glyphs[shelf.glyph];

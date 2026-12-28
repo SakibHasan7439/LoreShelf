@@ -1,14 +1,16 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Check } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronDown } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { BookCover } from '@/components/BookCover';
 import { LibraryFeedback } from '@/components/library/LibraryFeedback';
+import { ShelfMark } from '@/components/shelves/ShelfMark';
 import { AppText } from '@/components/ui/AppText';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { findGenreShelf, genreShelves, type GenreShelfId } from '@/data/shelves';
 import { buildCatalogBookUpdate, validateCatalogBookEdit } from '@/services/books/catalogBookEdit';
 import { CoverUploadError, uploadBookCover } from '@/services/uploads/coverUpload';
 import { useLibraryStore } from '@/store/library';
@@ -29,13 +31,17 @@ export default function EditBookScreen() {
   const [isbn, setIsbn] = useState(book?.isbn13 ?? book?.isbn10 ?? book?.isbn ?? '');
   const [publicationDate, setPublicationDate] = useState(book?.publicationDate ?? (book?.publishedYear ? String(book.publishedYear) : ''));
   const [pageCount, setPageCount] = useState(book?.pageCount === undefined ? '' : String(book.pageCount));
+  const [genreId, setGenreId] = useState<GenreShelfId | null>(findGenreShelf(book?.genre)?.id ?? null);
+  const [genrePickerVisible, setGenrePickerVisible] = useState(false);
   const [coverAsset, setCoverAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [isSavingCover, setIsSavingCover] = useState(false);
   const [isSavingCatalog, setIsSavingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const initializedBookId = useRef<string | null>(null);
   const updateCustomCover = useLibraryStore((state) => state.updateCustomCover);
+  const updateGenre = useLibraryStore((state) => state.updateGenre);
   const updateCatalogBook = useLibraryStore((state) => state.updateCatalogBook);
+  const selectedGenre = genreShelves.find((shelf) => shelf.id === genreId);
 
   useEffect(() => {
     if (!book || initializedBookId.current === book.id) return;
@@ -47,6 +53,7 @@ export default function EditBookScreen() {
     setIsbn(book.isbn13 ?? book.isbn10 ?? book.isbn ?? '');
     setPublicationDate(book.publicationDate ?? (book.publishedYear ? String(book.publishedYear) : ''));
     setPageCount(book.pageCount === undefined ? '' : String(book.pageCount));
+    setGenreId(findGenreShelf(book.genre)?.id ?? null);
   }, [book]);
 
   const handlePickCover = async () => {
@@ -107,11 +114,13 @@ export default function EditBookScreen() {
     }
 
     const updates = buildCatalogBookUpdate(book, draft);
-    if (Object.keys(updates).length === 0) {
+    const originalGenre = findGenreShelf(book.genre)?.name ?? book.genre?.trim() ?? null;
+    const genreChanged = (selectedGenre?.name ?? null) !== originalGenre;
+    if (Object.keys(updates).length === 0 && !genreChanged) {
       Alert.alert('No changes to save', 'Update at least one catalog detail before saving.');
       return;
     }
-    if (!book.bookId) {
+    if (Object.keys(updates).length > 0 && !book.bookId) {
       setCatalogError('This library entry is missing its catalog book ID and cannot be edited.');
       return;
     }
@@ -119,8 +128,13 @@ export default function EditBookScreen() {
     setIsSavingCatalog(true);
     dismissLibraryError();
     try {
-      const saved = await updateCatalogBook(book.bookId, updates);
-      if (!saved) {
+      const catalogSaved = Object.keys(updates).length === 0
+        ? true
+        : await updateCatalogBook(book.bookId!, updates);
+      const genreSaved = !genreChanged
+        ? true
+        : await updateGenre(book.id, selectedGenre?.name ?? null);
+      if (!catalogSaved || !genreSaved) {
         const message = useLibraryStore.getState().error ?? 'The catalog book could not be updated. Please try again.';
         setCatalogError(message);
         dismissLibraryError();
@@ -218,6 +232,21 @@ export default function EditBookScreen() {
     <Field label="TITLE *" value={title} onChangeText={(value) => { setTitle(value); setCatalogError(null); }} placeholder="Book title" editable={!isSavingCatalog} />
     <Field label="AUTHORS * (one per line)" value={authors} onChangeText={(value) => { setAuthors(value); setCatalogError(null); }} placeholder="Add one author per line" multiline editable={!isSavingCatalog} />
     <Field label="PUBLISHER" value={publisher} onChangeText={(value) => { setPublisher(value); setCatalogError(null); }} placeholder="Publisher" editable={!isSavingCatalog} />
+    <View style={styles.field}>
+      <AppText variant="label" color="gold">GENRE</AppText>
+      <PressableScale
+        onPress={() => setGenrePickerVisible(true)}
+        disabled={isSavingCatalog}
+        style={styles.genreSelect}
+        accessibilityRole="button"
+        accessibilityLabel={selectedGenre ? `Genre: ${selectedGenre.name}` : 'Choose a genre'}
+        accessibilityState={{ expanded: genrePickerVisible, disabled: isSavingCatalog }}>
+        <AppText variant="body" color={selectedGenre ? 'primary' : 'muted'}>
+          {selectedGenre?.name ?? 'Choose a genre'}
+        </AppText>
+        <ChevronDown size={18} color={colors.text.muted} />
+      </PressableScale>
+    </View>
     <Field label="ISBN" value={isbn} onChangeText={(value) => { setIsbn(value); setCatalogError(null); }} placeholder="ISBN" editable={!isSavingCatalog} />
     <Field label="PUBLICATION DATE OR YEAR" value={publicationDate} onChangeText={(value) => { setPublicationDate(value); setCatalogError(null); }} placeholder="YYYY-MM-DD or YYYY" editable={!isSavingCatalog} />
     <Field label="PAGE COUNT" value={pageCount} onChangeText={(value) => { setPageCount(value); setCatalogError(null); }} placeholder="Leave blank if unknown" keyboardType="number-pad" editable={!isSavingCatalog} />
@@ -246,6 +275,72 @@ export default function EditBookScreen() {
         </View>
       </PressableScale>
     </View>
+
+    <Modal
+      visible={genrePickerVisible}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setGenrePickerVisible(false)}>
+      <View style={styles.modalRoot}>
+        <Pressable
+          onPress={() => setGenrePickerVisible(false)}
+          style={styles.scrim}
+          accessibilityRole="button"
+          accessibilityLabel="Close genre picker"
+        />
+        <View style={styles.genreSheet}>
+          <View style={styles.sheetHeader}>
+            <View style={styles.sheetHeaderCopy}>
+              <AppText variant="sectionTitle">Choose a genre</AppText>
+              <AppText variant="caption" color="secondary">
+                This will update your personal shelf category.
+              </AppText>
+            </View>
+            <PressableScale
+              onPress={() => setGenrePickerVisible(false)}
+              style={styles.modalClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close genre picker">
+              <ChevronDown size={19} color={colors.text.secondary} />
+            </PressableScale>
+          </View>
+          <ScrollView
+            style={styles.genreScroll}
+            contentContainerStyle={styles.genreOptions}
+            showsVerticalScrollIndicator>
+            {genreShelves.map((shelf) => {
+              const selected = genreId === shelf.id;
+              return (
+                <PressableScale
+                  key={shelf.id}
+                  onPress={() => {
+                    setGenreId(shelf.id);
+                    setCatalogError(null);
+                    setGenrePickerVisible(false);
+                  }}
+                  scaleTo={0.98}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${shelf.name}: ${shelf.tagline}`}
+                  accessibilityState={{ selected }}>
+                  <View style={[styles.genreOption, selected && styles.genreOptionSelected]}>
+                    <ShelfMark shelf={shelf} size={16} />
+                    <View style={styles.genreOptionCopy}>
+                      <AppText variant="meta" color={selected ? 'goldSoft' : 'primary'}>
+                        {shelf.name}
+                      </AppText>
+                      <AppText variant="caption" color="muted">
+                        {shelf.tagline}
+                      </AppText>
+                    </View>
+                    {selected ? <Check size={17} color={colors.gold[300]} /> : null}
+                  </View>
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   </Screen>;
 }
 
@@ -269,6 +364,18 @@ const styles = StyleSheet.create({
   field: { gap: spacing.xs, marginTop: spacing.md },
   input: { minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised, color: colors.text.primary, fontFamily: 'Inter-Regular', fontSize: 14 },
   textarea: { minHeight: 100, paddingTop: spacing.md },
+  genreSelect: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised },
+  modalRoot: { flex: 1, justifyContent: 'flex-end' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(4,7,5,0.72)' },
+  genreSheet: { maxHeight: '80%', padding: spacing.lg, paddingBottom: spacing.xxl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.line.soft, backgroundColor: colors.background.deep },
+  sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.lg },
+  sheetHeaderCopy: { flex: 1, gap: spacing.xs },
+  modalClose: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised },
+  genreScroll: { flexGrow: 0 },
+  genreOptions: { gap: spacing.sm },
+  genreOption: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft, backgroundColor: colors.background.raised },
+  genreOptionSelected: { borderColor: 'rgba(198,166,107,0.48)', backgroundColor: 'rgba(198,166,107,0.08)' },
+  genreOptionCopy: { flex: 1, gap: 2 },
   footer: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl, marginBottom: spacing.md },
   cancel: { minHeight: 50, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.soft },
   save: { flex: 1, minHeight: 50, justifyContent: 'center', alignItems: 'center', borderRadius: radius.md, backgroundColor: colors.gold[400] },

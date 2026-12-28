@@ -1,6 +1,16 @@
 import type { ShelfId } from './book';
 
-export type ShelfGlyph = 'castle' | 'feather' | 'landmark' | 'scroll' | 'flask' | 'star';
+export type ShelfGlyph =
+  | 'castle'
+  | 'feather'
+  | 'landmark'
+  | 'scroll'
+  | 'flask'
+  | 'star'
+  | 'ghost'
+  | 'rocket'
+  | 'key'
+  | 'shield';
 
 export interface Shelf {
   id: ShelfId;

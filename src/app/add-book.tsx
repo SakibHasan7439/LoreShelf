@@ -8,6 +8,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -568,7 +569,10 @@ export default function AddBookScreen() {
                 <ChevronDown size={19} color={colors.text.secondary} />
               </PressableScale>
             </View>
-            <View style={styles.genreOptions}>
+            <ScrollView
+              style={styles.genreScroll}
+              contentContainerStyle={styles.genreOptions}
+              showsVerticalScrollIndicator>
               {genreShelves.map((shelf) => {
                 const selected = genreId === shelf.id;
                 return (
@@ -598,7 +602,7 @@ export default function AddBookScreen() {
                   </PressableScale>
                 );
               })}
-            </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -894,6 +898,7 @@ const styles = StyleSheet.create({
     left: 0,
   },
   genreSheet: {
+    maxHeight: '80%',
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
     borderTopLeftRadius: radius.xl,
@@ -921,6 +926,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.pill,
     backgroundColor: colors.background.raised,
+  },
+  genreScroll: {
+    flexGrow: 0,
   },
   genreOptions: {
     gap: spacing.sm,

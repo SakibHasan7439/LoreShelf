@@ -25,6 +25,7 @@ interface LibraryState {
   setReadingStatus: (bookId: string, status: ReadingStatus) => Promise<boolean>;
   setCurrentPage: (bookId: string, page: number) => Promise<boolean>;
   updateNotes: (bookId: string, notes: string) => Promise<boolean>;
+  updateGenre: (bookId: string, genre: string | null) => Promise<boolean>;
   updateCustomCover: (bookId: string, coverUri: string) => Promise<boolean>;
   updateCatalogBook: (bookId: string, updates: UpdateCatalogBookRequest) => Promise<boolean>;
   removeBook: (bookId: string) => Promise<boolean>;
@@ -211,6 +212,11 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     updateNotes: async (bookId, notes) => {
       const book = get().books.find((item) => item.id === bookId);
       return patchEntry(book ? userBookId(book) : bookId, { personalNote: notes.trim() || null });
+    },
+
+    updateGenre: async (bookId, genre) => {
+      const book = get().books.find((item) => item.id === bookId);
+      return patchEntry(book ? userBookId(book) : bookId, { genre: genre?.trim() || null });
     },
 
     updateCustomCover: async (bookId, coverUri) => {
