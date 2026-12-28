@@ -11,7 +11,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { colors, radius, spacing } from '@/theme';
 import { useLibraryStore } from '@/store/library';
-import { countBooksOnShelf, isBookOnShelf } from '@/utils/book';
+import { isBookOnShelf, isBuiltInShelf } from '@/utils/book';
 
 export default function BookshelvesScreen() {
   const shelves = useLibraryStore((state) => state.shelves);
@@ -20,19 +20,19 @@ export default function BookshelvesScreen() {
 
   return <Screen>
     <View style={styles.header}>
-      <View><AppText variant="label" color="gold">YOUR PERSONAL LIBRARY</AppText><AppText variant="screenTitle" style={styles.title}>Bookshelves</AppText><AppText variant="body" color="secondary">A place for every kind of story.</AppText></View>
+      <View style={styles.headerCopy}><AppText variant="label" color="gold">YOUR PERSONAL LIBRARY</AppText><AppText variant="screenTitle" style={styles.title}>Bookshelves</AppText><AppText variant="body" color="secondary">Genre shelves fill automatically as you add books.</AppText></View>
       <PressableScale onPress={() => router.push('/bookshelves/edit')} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Create new shelf"><Plus size={21} color={colors.text.inverse} /></PressableScale>
     </View>
     <View style={styles.shelfList}>
       {shelves.map((shelf) => {
-        const shelfBooks = owned.filter((book) => isBookOnShelf(book, shelf.id));
+        const shelfBooks = (isBuiltInShelf(shelf.id) ? books : owned).filter((book) => isBookOnShelf(book, shelf.id));
         return <PressableScale key={shelf.id} onPress={() => router.push({ pathname: '/bookshelves/[id]', params: { id: shelf.id } })} style={styles.card} accessibilityRole="button" accessibilityLabel={`Open ${shelf.name} shelf`}>
           <LinearGradient colors={[...shelf.tint]} style={StyleSheet.absoluteFill} />
           <View style={styles.cardTop}><ShelfMark shelf={shelf} /><ArrowRight size={17} color={colors.gold[300]} /></View>
           <View style={styles.preview}>
             {shelfBooks.slice(0, 3).map((book, index) => <View key={book.id} style={[styles.peek, { left: index * 36, zIndex: 4 - index }]}><BookCover book={book} width={48} height={70} /></View>)}
             {shelfBooks.length === 0 && <View style={styles.emptyPeek}><AppText variant="label" color="goldSoft">A QUIET SHELF</AppText></View>}
-            <View style={styles.bookCount}><AppText variant="meta" color="goldSoft">{countBooksOnShelf(owned, shelf.id)} {countBooksOnShelf(owned, shelf.id) === 1 ? 'book' : 'books'}</AppText></View>
+            <View style={styles.bookCount}><AppText variant="meta" color="goldSoft">{shelfBooks.length} {shelfBooks.length === 1 ? 'book' : 'books'}</AppText></View>
           </View>
           <View style={styles.plank} />
           <View style={styles.cardBottom}><View style={styles.nameWrap}><AppText variant="sectionTitle" numberOfLines={1}>{shelf.name}</AppText><AppText variant="caption" color="secondary" numberOfLines={1}>{shelf.description || shelf.tagline}</AppText></View><ShelfMark shelf={shelf} size={15} /></View>
@@ -45,7 +45,8 @@ export default function BookshelvesScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xs, marginBottom: spacing.xxl },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.xs, marginBottom: spacing.xxl },
+  headerCopy: { flex: 1 },
   title: { marginTop: spacing.xs, marginBottom: spacing.xxs },
   addButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.gold[400] },
   shelfList: { gap: spacing.md },

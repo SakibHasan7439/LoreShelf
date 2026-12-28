@@ -48,6 +48,7 @@ async function createCatalogBook(input: NewBookInput): Promise<CatalogBook> {
     title: input.title.trim(),
     authors: input.author.split(',').map((author) => author.trim()).filter(Boolean),
     publisher: input.publisher?.trim() || null,
+    genre: input.genre?.trim() || null,
     description: input.description?.trim() || null,
     coverUrl: coverUrl ?? null,
     edition: input.edition?.trim() || null,
@@ -65,7 +66,11 @@ export interface CreateLibraryResult {
 
 export async function createLibraryEntry(input: NewBookInput): Promise<CreateLibraryResult> {
   const catalogBook = await createCatalogBook(input);
-  const request: CreateLibraryEntryRequest = { bookId: catalogBook.id, ownership: toApiOwnership(input.ownership) };
+  const request: CreateLibraryEntryRequest = {
+    bookId: catalogBook.id,
+    ownership: toApiOwnership(input.ownership),
+    genre: input.genre?.trim() || null,
+  };
   let entry = await apiRequest<LibraryEntry>('/library', {
     method: 'POST',
     authenticated: true,

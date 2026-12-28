@@ -1,5 +1,14 @@
 import type { Shelf } from '@/types/shelf';
 
+/** Built-in shelves that are filled automatically from a book's genre. */
+export const genreShelfIds = ['fantasy', 'fiction', 'history', 'philosophy', 'science'] as const;
+
+export type GenreShelfId = (typeof genreShelfIds)[number];
+
+export function isGenreShelfId(id: string): id is GenreShelfId {
+  return (genreShelfIds as readonly string[]).includes(id);
+}
+
 /** Shelves shown on the home screen and used to filter the collection. */
 export const shelves: readonly Shelf[] = [
   {
@@ -45,3 +54,14 @@ export const shelves: readonly Shelf[] = [
     tint: ['#33291B', '#18130C'],
   },
 ];
+
+/** The five selectable genre categories, in display order. */
+export const genreShelves: readonly (Shelf & { id: GenreShelfId })[] = shelves.filter(
+  (shelf): shelf is Shelf & { id: GenreShelfId } => isGenreShelfId(shelf.id),
+);
+
+export function findGenreShelf(value: string | null | undefined): Shelf | undefined {
+  const key = value?.trim().toLocaleLowerCase();
+  if (!key) return undefined;
+  return genreShelves.find((shelf) => shelf.id === key || shelf.name.toLocaleLowerCase() === key);
+}

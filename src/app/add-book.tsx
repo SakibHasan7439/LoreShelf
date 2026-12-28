@@ -1,10 +1,13 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack } from 'expo-router';
+import { Check, ChevronDown } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
   StyleSheet,
   TextInput,
   View,
@@ -22,10 +25,12 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { BookCover } from '@/components/BookCover';
+import { ShelfMark } from '@/components/shelves/ShelfMark';
 import { AppText } from '@/components/ui/AppText';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { genreShelves, type GenreShelfId } from '@/data/shelves';
 import { useLibraryStore } from '@/store/library';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { Book } from '@/types/book';
@@ -40,6 +45,7 @@ import { CoverUploadError, uploadBookCover } from '@/services/uploads/coverUploa
 interface FieldError {
   title?: string;
   author?: string;
+  genre?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -51,10 +57,13 @@ export default function AddBookScreen() {
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
+  const [genreId, setGenreId] = useState<GenreShelfId | null>(null);
+  const [genrePickerVisible, setGenrePickerVisible] = useState(false);
   const [notes, setNotes] = useState('');
   const [coverAsset, setCoverAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const coverUri = coverAsset?.uri ?? null;
   const [errors, setErrors] = useState<FieldError>({});
+  const selectedGenre = useMemo(() => genreShelves.find((shelf) => shelf.id === genreId), [genreId]);
   const [step, setStep] = useState<'form' | 'results' | 'preview'>('form');
   const [candidates, setCandidates] = useState<BookSearchResult[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<BookSearchResult | null>(null);
@@ -81,13 +90,14 @@ export default function AddBookScreen() {
       author: author.trim() || 'Author Name',
       coverUrl: coverUri ?? undefined,
       coverTheme: getCoverTheme(title.trim() || '__preview__'),
+      genre: selectedGenre?.name,
       addedAt: '',
       readingStatus: 'want-to-read',
       ownership: 'wishlist',
-      shelves: [],
+      shelves: selectedGenre ? [selectedGenre.id] : [],
       isFavorite: false,
     }),
-    [title, author, coverUri],
+    [title, author, coverUri, selectedGenre],
   );
 
   const previewBook = useMemo<Book>(() => {
@@ -131,9 +141,10 @@ export default function AddBookScreen() {
     const next: FieldError = {};
     if (!title.trim()) next.title = 'Title is required';
     if (!author.trim()) next.author = 'Author is required';
+    if (!genreId) next.genre = 'Genre is required';
     setErrors(next);
     return Object.keys(next).length === 0;
-  }, [title, author]);
+  }, [title, author, genreId]);
 
   // ---------------------------------------------------------------------------
   // Image picker
@@ -223,6 +234,7 @@ export default function AddBookScreen() {
       title: candidate?.title ?? title.trim(),
       author: candidate?.authors.join(', ') || author.trim(),
       publisher: candidate?.publisher ?? (publisher.trim() || undefined),
+      genre: selectedGenre?.name,
       notes: notes.trim() || undefined,
       ownership: 'wishlist',
       coverUrl: candidate?.cover,
@@ -266,7 +278,7 @@ export default function AddBookScreen() {
         },
       );
     }
-  }, [selectedCandidate, title, author, publisher, notes, coverAsset, addBook, reduceMotion, saveProgress, finishSave]);
+  }, [selectedCandidate, title, author, publisher, selectedGenre, notes, coverAsset, addBook, reduceMotion, saveProgress, finishSave]);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -391,6 +403,26 @@ export default function AddBookScreen() {
             />
           </Field>
 
+          <Field label="Genre" required error={errors.genre} placeholder="Choose a genre">
+            <PressableScale
+              onPress={() => setGenrePickerVisible(true)}
+              scaleTo={0.98}
+              accessibilityRole="button"
+              accessibilityLabel={selectedGenre ? `Genre: ${selectedGenre.name}` : 'Choose a genre'}
+              accessibilityState={{ expanded: genrePickerVisible }}>
+              <View style={[styles.selectField, errors.genre ? styles.inputError : null]}>
+                <AppText
+                  variant="body"
+                  color={selectedGenre ? 'primary' : 'muted'}
+                  numberOfLines={1}
+                  style={styles.selectValue}>
+                  {selectedGenre?.name ?? 'Choose a genre'}
+                </AppText>
+                <ChevronDown size={17} color={colors.gold[300]} />
+              </View>
+            </PressableScale>
+          </Field>
+
           {/* ── Personal note ── */}
           <SectionHeading title="Personal note" style={styles.section} />
 
@@ -467,6 +499,7 @@ export default function AddBookScreen() {
                   <AppText variant="label">{previewBook.title}</AppText>
                   <AppText variant="body" color="secondary">{previewBook.author}</AppText>
                   {previewBook.publisher ? <MetadataLine label="Publisher" value={previewBook.publisher} /> : null}
+                  {selectedGenre ? <MetadataLine label="Genre" value={selectedGenre.name} /> : null}
                   {previewBook.publicationDate ? <MetadataLine label="Published" value={previewBook.publicationDate} /> : null}
                   {previewBook.pageCount ? <MetadataLine label="Pages" value={String(previewBook.pageCount)} /> : null}
                   {previewBook.isbn ? <MetadataLine label="ISBN" value={previewBook.isbn} /> : null}
@@ -506,6 +539,69 @@ export default function AddBookScreen() {
           )}
         </Screen>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={genrePickerVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setGenrePickerVisible(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable
+            onPress={() => setGenrePickerVisible(false)}
+            style={styles.scrim}
+            accessibilityRole="button"
+            accessibilityLabel="Close genre picker"
+          />
+          <View style={styles.genreSheet}>
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetHeaderCopy}>
+                <AppText variant="sectionTitle">Choose a genre</AppText>
+                <AppText variant="caption" color="secondary">
+                  Your book will be shelved here automatically.
+                </AppText>
+              </View>
+              <PressableScale
+                onPress={() => setGenrePickerVisible(false)}
+                style={styles.modalClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close genre picker">
+                <ChevronDown size={19} color={colors.text.secondary} />
+              </PressableScale>
+            </View>
+            <View style={styles.genreOptions}>
+              {genreShelves.map((shelf) => {
+                const selected = genreId === shelf.id;
+                return (
+                  <PressableScale
+                    key={shelf.id}
+                    onPress={() => {
+                      setGenreId(shelf.id);
+                      setErrors((prev) => ({ ...prev, genre: undefined }));
+                      setGenrePickerVisible(false);
+                    }}
+                    scaleTo={0.98}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${shelf.name}: ${shelf.tagline}`}
+                    accessibilityState={{ selected }}>
+                    <View style={[styles.genreOption, selected && styles.genreOptionSelected]}>
+                      <ShelfMark shelf={shelf} size={16} />
+                      <View style={styles.genreOptionCopy}>
+                        <AppText variant="meta" color={selected ? 'goldSoft' : 'primary'}>
+                          {shelf.name}
+                        </AppText>
+                        <AppText variant="caption" color="muted">
+                          {shelf.tagline}
+                        </AppText>
+                      </View>
+                      {selected ? <Check size={17} color={colors.gold[300]} /> : null}
+                    </View>
+                  </PressableScale>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
@@ -768,6 +864,85 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: colors.state.danger,
+  },
+  selectField: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    backgroundColor: colors.background.raised,
+    borderWidth: 1,
+    borderColor: colors.line.hairline,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  selectValue: {
+    flex: 1,
+  },
+  modalRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(4,7,5,0.48)',
+  },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  genreSheet: {
+    padding: spacing.lg,
+    paddingBottom: spacing.xxl,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: colors.line.soft,
+    backgroundColor: colors.background.base,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  sheetHeaderCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  modalClose: {
+    width: 38,
+    height: 38,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    backgroundColor: colors.background.raised,
+  },
+  genreOptions: {
+    gap: spacing.sm,
+  },
+  genreOption: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line.hairline,
+    backgroundColor: colors.background.raised,
+  },
+  genreOptionSelected: {
+    borderColor: colors.gold[500],
+    backgroundColor: 'rgba(198,166,107,0.1)',
+  },
+  genreOptionCopy: {
+    flex: 1,
+    gap: 2,
   },
   textarea: {
     minHeight: 96,

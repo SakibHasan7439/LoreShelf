@@ -8,6 +8,7 @@ import type {
   Ownership as ApiOwnership,
   ReadingStatus as ApiReadingStatus,
 } from '@/types/api';
+import { shelvesForGenre } from '@/utils/book';
 import { getCoverTheme } from '@/utils/cover';
 
 const ownershipFromApi: Record<ApiOwnership, Ownership> = { WISHLIST: 'wishlist', OWNED: 'owned' };
@@ -38,6 +39,7 @@ export function mapLibraryEntry(entry: LibraryEntry): Book {
   const providerSource = source === 'google-books' || source === 'open-library' ? source : undefined;
   const theme = entry.coverTheme ? themeFromApi[entry.coverTheme] : getCoverTheme(book.title);
   const purchasePrice = entry.purchasePrice === null ? undefined : Number(entry.purchasePrice);
+  const genre = entry.genre ?? book.genre ?? undefined;
 
   return {
     id: entry.id,
@@ -54,7 +56,7 @@ export function mapLibraryEntry(entry: LibraryEntry): Book {
     coverSource: entry.customCoverUri ? 'custom' : providerSource,
     coverTheme: theme,
     publisher: book.publisher ?? undefined,
-    genre: book.genre ?? undefined,
+    genre,
     isbn: book.isbn13 ?? book.isbn10 ?? undefined,
     isbn10: book.isbn10 ?? undefined,
     isbn13: book.isbn13 ?? undefined,
@@ -70,7 +72,7 @@ export function mapLibraryEntry(entry: LibraryEntry): Book {
     purchasePrice: Number.isFinite(purchasePrice) ? purchasePrice : undefined,
     readingStatus: statusFromApi[entry.readingStatus],
     ownership: ownershipFromApi[entry.ownership],
-    shelves: [],
+    shelves: shelvesForGenre(genre),
     isFavorite: entry.isFavorite,
     rating: entry.rating ?? undefined,
     finishedAt: dateOnly(entry.finishedAt),

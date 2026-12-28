@@ -7,6 +7,7 @@ import { BookCover } from '@/components/BookCover';
 import { AppText } from '@/components/ui/AppText';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { isGenreShelfId } from '@/data/shelves';
 import { colors, radius, spacing } from '@/theme';
 import { useLibraryStore } from '@/store/library';
 import { isBookOnShelf, sortByAddedAtDesc } from '@/utils/book';
@@ -19,6 +20,19 @@ export default function ManageShelfBooksScreen() {
   const collection = useMemo(() => sortByAddedAtDesc(books.filter((book) => book.ownership === 'owned')), [books]);
 
   if (!shelf) return <Screen><AppText variant="screenTitle">Shelf not found</AppText></Screen>;
+
+  if (shelf.id === 'favorites' || isGenreShelfId(shelf.id)) {
+    return <Screen>
+      <PressableScale onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to shelf"><ArrowLeft size={18} color={colors.gold[300]} /><AppText variant="meta" color="gold">Back to {shelf.name}</AppText></PressableScale>
+      <AppText variant="screenTitle" style={styles.title}>{shelf.id === 'favorites' ? 'Favorites are yours to toggle' : `${shelf.name} fills automatically`}</AppText>
+      <AppText variant="body" color="secondary" style={styles.subtitle}>
+        {shelf.id === 'favorites'
+          ? 'Tap the heart on a book’s page to add or remove it from Favorites.'
+          : `Books are placed on this shelf from the genre chosen when they are added. Choose ${shelf.name} in the Add Book screen.`}
+      </AppText>
+      <PressableScale onPress={() => router.back()} style={styles.done} accessibilityRole="button" accessibilityLabel="Back to shelf"><AppText variant="button" color="inverse">Back to shelf</AppText></PressableScale>
+    </Screen>;
+  }
 
   return <Screen>
     <PressableScale onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to shelf"><ArrowLeft size={18} color={colors.gold[300]} /><AppText variant="meta" color="gold">Back to {shelf.name}</AppText></PressableScale>

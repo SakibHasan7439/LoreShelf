@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { shelves as defaultShelves } from '@/data/shelves';
+import { findGenreShelf, isGenreShelfId, shelves as defaultShelves } from '@/data/shelves';
 import { apiRequest, ApiError } from '@/services/api/client';
 import { updateCatalogBook as patchCatalogBook } from '@/services/books/catalogBook';
 import { deleteLibraryEntry, createLibraryEntry, listPersonalLibrary, updateLibraryEntry } from '@/services/library/personalLibrary';
@@ -8,6 +8,7 @@ import { mapLibraryEntry, toApiReadingStatus } from '@/services/library/libraryM
 import type { Book, NewBookInput, ReadingStatus } from '@/types/book';
 import type { LibraryEntry, UpdateCatalogBookRequest, UpdateLibraryEntryRequest } from '@/types/api';
 import type { Shelf } from '@/types/shelf';
+import { withGenreShelf } from '@/utils/book';
 import { todayIso } from '@/utils/date';
 
 interface LibraryState {
@@ -82,8 +83,13 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
             books: state.books.map((book) => {
               if (userBookId(book) !== id) return book;
               const customCoverUri = updated.customCoverUri ?? book.customCoverUri;
+              const nextGenreShelves = updated.shelves.filter(isGenreShelfId);
+              const previousGenreShelves = book.shelves.filter(isGenreShelfId);
+              const customShelves = book.shelves.filter((shelfId) => !isGenreShelfId(shelfId));
               return {
                 ...updated,
+                genre: updated.genre ?? book.genre,
+                shelves: [...new Set([...(nextGenreShelves.length ? nextGenreShelves : previousGenreShelves), ...customShelves])],
                 coverUrl: customCoverUri ?? updated.coverUrl ?? book.coverUrl,
                 customCoverUri,
                 coverSource: customCoverUri ? 'custom' : updated.coverSource ?? book.coverSource,
@@ -155,7 +161,15 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     addBook: async (input) => {
       try {
         const result = await createLibraryEntry(input);
-        const book = mapLibraryEntry(result.entry);
+        const saved = mapLibraryEntry(result.entry);
+        const genreShelf = findGenreShelf(input.genre);
+        const book: Book = genreShelf
+          ? {
+              ...saved,
+              genre: genreShelf.name,
+              shelves: withGenreShelf(saved.shelves, genreShelf.id),
+            }
+          : saved;
         set((state) => ({ books: [book, ...state.books.filter((item) => userBookId(item) !== book.userBookId)] }));
         set({ error: result.enrichmentError ? requestError(result.enrichmentError, 'The book was added, but some personal details did not save.') : null });
         return book;
@@ -268,6 +282,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     updateShelf: (shelfId, updates) => {
       let updated = false;
       set((state) => {
+        if (shelfId === 'favorites' || isGenreShelfId(shelfId)) return state;
         if (state.shelves.some((shelf) => shelf.id !== shelfId && shelf.name.trim().toLocaleLowerCase() === updates.name.trim().toLocaleLowerCase())) return state;
         updated = true;
         return { shelves: state.shelves.map((shelf) => shelf.id === shelfId ? { ...shelf, ...updates, id: shelfId, name: updates.name.trim(), tagline: updates.tagline.trim() } : shelf) };
@@ -276,7 +291,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     },
 
     deleteShelf: (shelfId) => {
-      if (shelfId === 'favorites') return;
+      if (shelfId === 'favorites' || isGenreShelfId(shelfId)) return;
       set((state) => ({
         shelves: state.shelves.filter((shelf) => shelf.id !== shelfId),
         books: state.books.map((book) => ({ ...book, shelves: book.shelves.filter((id) => id !== shelfId) })),
@@ -284,18 +299,21 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     },
 
     toggleBookOnShelf: (bookId, shelfId) => {
-      set((state) => ({
-        books: state.books.map((book) => {
-          if (book.id !== bookId || book.ownership !== 'owned') return book;
-          if (shelfId === 'favorites') return { ...book, isFavorite: !book.isFavorite };
-          return {
-            ...book,
-            shelves: book.shelves.includes(shelfId)
-              ? book.shelves.filter((id) => id !== shelfId)
-              : [...book.shelves, shelfId],
-          };
-        }),
-      }));
+      if (shelfId === 'favorites' || isGenreShelfId(shelfId)) return;
+      set((state) => {
+        if (!state.shelves.some((shelf) => shelf.id === shelfId)) return state;
+        return {
+          books: state.books.map((book) => {
+            if (book.id !== bookId || book.ownership !== 'owned') return book;
+            return {
+              ...book,
+              shelves: book.shelves.includes(shelfId)
+                ? book.shelves.filter((id) => id !== shelfId)
+                : [...new Set([...book.shelves, shelfId])],
+            };
+          }),
+        };
+      });
     },
   };
 });

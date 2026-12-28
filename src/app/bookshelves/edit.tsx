@@ -8,6 +8,7 @@ import { ShelfMark } from '@/components/shelves/ShelfMark';
 import { AppText } from '@/components/ui/AppText';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { isGenreShelfId } from '@/data/shelves';
 import { colors, radius, spacing } from '@/theme';
 import type { ShelfGlyph } from '@/types/shelf';
 import { useLibraryStore } from '@/store/library';
@@ -28,6 +29,19 @@ export default function EditShelfScreen() {
   const [tint, setTint] = useState<readonly [string, string]>(existing?.tint ?? themes[0]);
   const [glyph, setGlyph] = useState<ShelfGlyph>(existing?.glyph ?? 'castle');
   const preview = useMemo(() => ({ id: existing?.id ?? 'preview', name: name.trim() || 'A new shelf', description, tagline: description || 'A collection of stories', tint, glyph }), [description, existing?.id, glyph, name, tint]);
+
+  if (existing && (existing.id === 'favorites' || isGenreShelfId(existing.id))) {
+    return <Screen>
+      <View style={styles.topBar}><PressableScale onPress={() => router.back()} style={styles.roundAction} accessibilityRole="button" accessibilityLabel="Back"><X size={19} color={colors.text.secondary} /></PressableScale><AppText variant="meta" color="gold">BUILT-IN SHELF</AppText><View style={styles.roundAction} /></View>
+      <AppText variant="screenTitle" style={styles.heading}>{existing.id === 'favorites' ? 'Favorites is built in' : `${existing.name} is automatic`}</AppText>
+      <AppText variant="body" color="secondary" style={styles.subtitle}>
+        {existing.id === 'favorites'
+          ? 'Favorites is controlled by the heart button on each book.'
+          : 'Genre shelves are filled automatically from the genre chosen when adding a book.'}
+      </AppText>
+      <PressableScale onPress={() => router.back()} style={styles.saveButton} accessibilityRole="button" accessibilityLabel="Back to shelf"><View style={styles.saveInner}><AppText variant="button" color="inverse">Back to shelf</AppText></View></PressableScale>
+    </Screen>;
+  }
 
   const save = () => {
     const trimmedName = name.trim();

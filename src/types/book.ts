@@ -69,6 +69,8 @@ export interface NewBookInput {
   discoverySource?: DiscoverySource;
   priority?: BookPriority;
   publisher?: string;
+  /** Genre category chosen while adding the book. */
+  genre?: string;
   edition?: string;
   description?: string;
   source?: BookSource;

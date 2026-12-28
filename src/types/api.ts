@@ -162,6 +162,7 @@ export interface ManualBookRequest {
 export interface CreateLibraryEntryRequest {
   bookId: string;
   ownership: Ownership;
+  genre?: string | null;
 }
 
 export interface LibraryEntry {
@@ -179,6 +180,7 @@ export interface LibraryEntry {
   finishedAt: IsoDate | null;
   discoverySource: DiscoverySource | null;
   priority: BookPriority | null;
+  genre: string | null;
   customCoverUri: string | null;
   coverTheme: CoverTheme | null;
   updatedAt: IsoDateTime;
@@ -214,6 +216,7 @@ export interface UpdateLibraryEntryRequest {
   finishedAt?: IsoDate | null;
   discoverySource?: DiscoverySource | null;
   priority?: BookPriority | null;
+  genre?: string | null;
   customCoverUri?: string | null;
   coverTheme?: CoverTheme | null;
 }
