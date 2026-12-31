@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ArrowUpRight, Bookmark, BookOpen, Check, Library, Plus, Sparkles } from 'lucide-react-native';
+import { ArrowUpRight, Bookmark, BookMarked, BookOpen, Check, Library, Plus, Sparkles } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -65,9 +65,15 @@ export default function HomeScreen() {
         <>
       {error ? <LibraryFeedback message={error} onDismiss={dismissError} /> : null}
       <View style={styles.stats}>
-        <Stat icon={<Library size={16} color={colors.gold[300]} />} label="Books" value={owned.length} />
-        <Stat icon={<BookOpen size={16} color={colors.emerald[200]} />} label="Reading" value={reading.length} />
-        <Stat icon={<Check size={16} color={colors.gold[300]} />} label="Completed" value={completed.length} />
+        <View style={styles.statRow}>
+          <Stat icon={<Library size={16} color={colors.gold[300]} />} label="Books" value={owned.length} />
+          <Stat icon={<BookOpen size={16} color={colors.emerald[200]} />} label="Reading" value={reading.length} />
+          <Stat icon={<Check size={16} color={colors.gold[300]} />} label="Completed" value={completed.length} />
+        </View>
+        <View style={styles.statRow}>
+          <Stat icon={<Bookmark size={16} color={colors.gold[300]} />} label="Wishlist" value={wishlist.length} />
+          <Stat icon={<BookMarked size={16} color={colors.emerald[200]} />} label="Collections" value={owned.length} />
+        </View>
       </View>
 
       <View style={styles.progressCard}>
@@ -161,7 +167,8 @@ const styles = StyleSheet.create({
   title: { marginTop: spacing.xxs, marginBottom: spacing.xxs, fontFamily: fonts.serif.semibold },
   avatarButton: { width: 48, height: 48, flexShrink: 0 },
   avatar: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line.strong, backgroundColor: colors.background.raised },
-  stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
+  stats: { gap: spacing.sm, marginBottom: spacing.lg },
+  statRow: { flexDirection: 'row', gap: spacing.sm },
   stat: { flex: 1, minHeight: 88, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line.hairline, backgroundColor: 'rgba(20, 26, 21, 0.88)' },
   statTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   statValue: { marginTop: spacing.xs, fontSize: 29, lineHeight: 32 },

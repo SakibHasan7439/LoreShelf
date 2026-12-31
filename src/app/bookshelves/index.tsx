@@ -21,7 +21,7 @@ export default function BookshelvesScreen() {
   return <Screen>
     <View style={styles.header}>
       <View style={styles.headerCopy}><AppText variant="label" color="gold">YOUR PERSONAL LIBRARY</AppText><AppText variant="screenTitle" style={styles.title}>Bookshelves</AppText><AppText variant="body" color="secondary">Genre shelves fill automatically as you add books.</AppText></View>
-      <PressableScale onPress={() => router.push('/bookshelves/edit')} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Create new shelf"><Plus size={21} color={colors.text.inverse} /></PressableScale>
+      <PressableScale onPress={() => router.push('/bookshelves/edit')} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Create new shelf"><View style={styles.addButtonContent}><Plus size={21} color={colors.text.inverse} /></View></PressableScale>
     </View>
     <View style={styles.shelfList}>
       {shelves.map((shelf) => {
@@ -49,6 +49,7 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1 },
   title: { marginTop: spacing.xs, marginBottom: spacing.xxs },
   addButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.gold[400] },
+  addButtonContent: { width: '100%', minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   shelfList: { gap: spacing.md },
   card: { minHeight: 188, overflow: 'hidden', padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line.soft },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

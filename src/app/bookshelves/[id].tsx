@@ -37,7 +37,7 @@ export default function ShelfDetailsScreen() {
   ]);
 
   return <Screen>
-    <View style={styles.topBar}><PressableScale onPress={() => router.back()} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Back"><ArrowLeft size={19} color={colors.text.primary} /></PressableScale>{isCustomShelf ? <View style={styles.topActions}><PressableScale onPress={() => router.push({ pathname: '/bookshelves/edit', params: { id: shelf.id } })} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Edit shelf"><Pencil size={17} color={colors.gold[300]} /></PressableScale><PressableScale onPress={confirmDelete} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Delete shelf"><Trash2 size={17} color={colors.state.danger} /></PressableScale></View> : null}</View>
+    <View style={styles.topBar}><PressableScale onPress={() => router.back()} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Back"><View style={styles.iconButtonContent}><ArrowLeft size={19} color={colors.text.primary} /></View></PressableScale>{isCustomShelf ? <View style={styles.topActions}><PressableScale onPress={() => router.push({ pathname: '/bookshelves/edit', params: { id: shelf.id } })} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Edit shelf"><View style={styles.iconButtonContent}><Pencil size={17} color={colors.gold[300]} /></View></PressableScale><PressableScale onPress={confirmDelete} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Delete shelf"><View style={styles.iconButtonContent}><Trash2 size={17} color={colors.state.danger} /></View></PressableScale></View> : null}</View>
     <View style={[styles.hero, { borderColor: `${shelf.tint[0]}CC` }]}><View style={[StyleSheet.absoluteFill, { backgroundColor: shelf.tint[1] }]} /><View style={styles.heroRow}><ShelfMark shelf={shelf} size={23} /><AppText variant="meta" color="gold">A SHELF IN YOUR LIBRARY</AppText></View><AppText variant="hero" style={styles.shelfName}>{shelf.name}</AppText><AppText variant="body" color="secondary">{shelf.description || shelf.tagline}</AppText><View style={styles.heroFoot}><View style={styles.heroRule} /><AppText variant="caption" color="goldSoft">{shelfBooks.length} {shelfBooks.length === 1 ? 'book' : 'books'} gathered here</AppText></View></View>
 
     <View style={styles.sectionTitle}><AppText variant="sectionTitle">On this shelf</AppText><AppText variant="caption" color="muted">{shelfBooks.length} titles</AppText></View>
@@ -52,6 +52,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs, marginBottom: spacing.lg },
   topActions: { flexDirection: 'row', gap: spacing.sm },
   iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line.hairline, backgroundColor: colors.background.raised },
+  iconButtonContent: { width: '100%', minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   back: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg },
   notFound: { marginTop: spacing.xl },
   hero: { overflow: 'hidden', padding: spacing.xl, borderRadius: radius.xl, borderWidth: 1 },
